@@ -1,0 +1,1216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jeopardy Live & Buzzer | Real-Time Classroom Board</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Outfit', sans-serif;
+      background-color: #090d16;
+      color: #f8fafc;
+      user-select: none;
+    }
+    .glass {
+      background: rgba(17, 24, 39, 0.82);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .jeopardy-tile {
+      background: linear-gradient(145deg, #1e3a8a, #172554);
+      border: 2px solid #3b82f6;
+      box-shadow: inset 0 0 18px rgba(37, 99, 235, 0.35);
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .jeopardy-tile:hover:not(:disabled) {
+      transform: scale(1.03);
+      filter: brightness(1.18);
+    }
+    .jeopardy-tile:disabled {
+      background: #0f172a;
+      border-color: #1e293b;
+      box-shadow: none;
+      color: #334155;
+      cursor: not-allowed;
+    }
+    .buzzer-btn {
+      transition: transform 0.06s ease, box-shadow 0.06s ease;
+    }
+    .buzzer-btn:active:not(:disabled) {
+      transform: scale(0.95) translateY(6px);
+    }
+    @keyframes pulseRing {
+      0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+      70% { box-shadow: 0 0 0 24px rgba(239, 68, 68, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+    }
+    .buzzer-live-glow {
+      animation: pulseRing 1.5s infinite;
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-6px); }
+      75% { transform: translateX(6px); }
+    }
+    .animate-shake {
+      animation: shake 0.3s ease-in-out;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOP BAR -->
+  <header class="border-b border-slate-800 bg-slate-950/90 px-4 py-3 flex items-center justify-between sticky top-0 z-40">
+    <div class="flex items-center gap-2.5 cursor-pointer" onclick="location.reload()">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-amber-400 flex items-center justify-center text-slate-950 font-black text-xl shadow-lg">
+        J!
+      </div>
+      <div>
+        <span class="font-extrabold text-lg tracking-tight text-white">Jeopardy <span class="text-amber-400">Live Buzzer</span></span>
+        <span id="connectionBadge" class="ml-2 text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-semibold">Connecting...</span>
+      </div>
+    </div>
+    <div id="headerRight" class="flex items-center gap-3 text-sm"></div>
+  </header>
+
+  <!-- TEACHER PASSWORD MODAL -->
+  <div id="teacherAuthModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div id="teacherAuthCard" class="glass rounded-2xl p-6 max-w-sm w-full border-t-4 border-t-amber-400 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <span class="text-2xl">🔐</span>
+        <button id="btnCloseAuthModal" class="text-slate-400 hover:text-white font-bold text-lg px-2">✕</button>
+      </div>
+      <h3 class="text-xl font-black text-white mb-1">Teacher Access</h3>
+      <p class="text-slate-400 text-xs mb-4">Enter the instructor password to configure categories and host the Jeopardy board.</p>
+
+      <div class="space-y-3">
+        <input id="teacherPassInput" type="password" placeholder="Password..."
+          class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-white font-semibold focus:outline-none focus:border-amber-400" />
+        <p id="teacherAuthError" class="hidden text-xs font-bold text-rose-400">Incorrect password. Please try again.</p>
+        <button id="btnSubmitTeacherPass" class="w-full py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm shadow-lg">
+          Unlock Board Setup →
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN CONTAINER -->
+  <main class="flex-1 flex flex-col max-w-7xl w-full mx-auto p-4 md:p-6">
+
+    <!-- ================= SCREEN 1: HOME / ROLE SELECTION ================= -->
+    <section id="viewHome" class="flex-1 flex flex-col items-center justify-center py-6">
+      <div class="text-center max-w-2xl mb-8">
+        <span class="inline-block px-3 py-1 rounded-full bg-amber-400/10 border border-amber-400/30 text-amber-300 text-xs font-bold uppercase tracking-wider mb-3">
+          Live Quiz Show • Millisecond Buzzer Sync
+        </span>
+        <h1 class="text-4xl md:text-5xl font-black tracking-tight mb-3 bg-gradient-to-r from-white via-blue-100 to-amber-300 bg-clip-text text-transparent">
+          Jeopardy Board &amp; Live Buzzer
+        </h1>
+        <p class="text-slate-400 text-base">
+          Project the classic category grid on screen while students race to buzz in from their phones for oral answers.
+        </p>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-6 w-full max-w-3xl">
+        <!-- Student Card -->
+        <div class="glass rounded-2xl p-6 flex flex-col justify-between border-t-4 border-t-rose-500">
+          <div>
+            <div class="text-3xl mb-2">🚨</div>
+            <h2 class="text-2xl font-extrabold text-white mb-1">I'm a Student</h2>
+            <p class="text-slate-400 text-sm mb-5">Turn your device into a live game-show buzzer using the room code.</p>
+            
+            <div class="space-y-3">
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Room Code</label>
+                <input id="joinRoomCode" type="text" maxlength="6" placeholder="e.g. JPD409"
+                  class="w-full bg-slate-950/80 border border-slate-700 rounded-xl px-4 py-3 text-center text-xl font-black tracking-widest uppercase text-amber-400 focus:outline-none focus:border-amber-400" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Player or Team Name</label>
+                <input id="joinPlayerName" type="text" maxlength="20" placeholder="e.g. Team Alpha / Alex"
+                  class="w-full bg-slate-950/80 border border-slate-700 rounded-xl px-4 py-2.5 text-white font-semibold focus:outline-none focus:border-amber-400" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Choose Badge</label>
+                <div id="avatarPicker" class="grid grid-cols-6 gap-2"></div>
+              </div>
+            </div>
+          </div>
+
+          <button id="btnJoinGame" class="mt-6 w-full py-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-lg shadow-lg shadow-rose-600/25">
+            Connect Buzzer →
+          </button>
+        </div>
+
+        <!-- Teacher Card -->
+        <div class="glass rounded-2xl p-6 flex flex-col justify-between border-t-4 border-t-blue-500">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-3xl">📺</span>
+              <span class="text-xs px-2.5 py-1 rounded-full bg-amber-400/15 text-amber-300 font-bold border border-amber-400/30">🔒 Protected</span>
+            </div>
+            <h2 class="text-2xl font-extrabold text-white mb-1">I'm a Teacher</h2>
+            <p class="text-slate-400 text-sm mb-5">Project the 5×5 Jeopardy board, control buzzer locks, and award points live.</p>
+            
+            <ul class="space-y-2.5 text-sm text-slate-300 bg-slate-950/60 p-4 rounded-xl border border-slate-800">
+              <li class="flex items-center gap-2"><span class="text-amber-400">✔</span> 5 Categories × 5 Point Values ($100–$500)</li>
+              <li class="flex items-center gap-2"><span class="text-amber-400">✔</span> Preloaded English Grammar &amp; Trivia board</li>
+              <li class="flex items-center gap-2"><span class="text-amber-400">✔</span> Import &amp; export full boards via CSV</li>
+              <li class="flex items-center gap-2"><span class="text-amber-400">✔</span> Automatic millisecond lock &amp; score tracking</li>
+            </ul>
+          </div>
+
+          <div class="mt-6 space-y-2.5">
+            <button id="btnOpenHostSetup" class="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-lg shadow-lg shadow-blue-600/25">
+              Host Jeopardy Board 🔒
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= SCREEN 2: TEACHER BOARD SETUP & CSV ================= -->
+    <section id="viewHostSetup" class="hidden flex-1 flex-col gap-5">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-black text-white">Jeopardy Board Editor</h2>
+          <p class="text-slate-400 text-sm">Customize categories, clues, and oral answers, or import a CSV template.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <label class="cursor-pointer px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-1.5">
+            📥 Import CSV
+            <input id="csvFileInput" type="file" accept=".csv,.txt" class="hidden" />
+          </label>
+          <button id="btnExportCSV" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700">
+            📤 Export CSV
+          </button>
+          <button id="btnResetDefaultBoard" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold border border-slate-700">
+            ↺ Reset Default Board
+          </button>
+          <button onclick="showView('viewHome')" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-400 text-xs font-bold border border-slate-800">
+            ← Back
+          </button>
+        </div>
+      </div>
+
+      <!-- Setup Options Bar -->
+      <div class="glass rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-4">
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-400">Wrong Answer Penalty</label>
+            <select id="hostPenaltyMode" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white font-semibold">
+              <option value="full" selected>Deduct full tile points (-$100 to -$500)</option>
+              <option value="half">Deduct half points (-50%)</option>
+              <option value="none">No deduction ($0)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-400">Oral Answer Timer</label>
+            <select id="hostAnswerSeconds" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white font-semibold">
+              <option value="10">10 Seconds</option>
+              <option value="15" selected>15 Seconds</option>
+              <option value="20">20 Seconds</option>
+              <option value="30">30 Seconds</option>
+            </select>
+          </div>
+        </div>
+
+        <button id="btnLaunchBoard" class="px-6 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-base shadow-lg">
+          Launch Live Board 🚀
+        </button>
+      </div>
+
+      <!-- Editable 5-Category Accordion / Grid -->
+      <div id="boardEditorContainer" class="grid md:grid-cols-5 gap-3 overflow-x-auto pb-4">
+        <!-- Populated by JS -->
+      </div>
+    </section>
+
+    <!-- ================= SCREEN 3: LIVE PROJECTOR BOARD (TEACHER) ================= -->
+    <section id="viewHostLive" class="hidden flex-1 flex-col gap-4">
+      
+      <!-- Top Status & Room Code Bar -->
+      <div class="glass rounded-2xl px-5 py-3 flex flex-wrap items-center justify-between gap-4 border-l-4 border-l-amber-400">
+        <div class="flex items-center gap-4">
+          <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Room Code</span>
+            <div class="flex items-center gap-2">
+              <span id="liveRoomCodeDisplay" class="text-3xl md:text-4xl font-black tracking-widest text-amber-400">------</span>
+              <button id="btnCopyCode" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300">Copy</button>
+            </div>
+          </div>
+          <div class="h-10 w-px bg-slate-800 hidden sm:block"></div>
+          <div class="hidden sm:block">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Buzzer Status</span>
+            <span id="hostBuzzerStatusBadge" class="inline-block px-3 py-1 rounded-full bg-slate-800 text-slate-300 text-xs font-extrabold">
+              🔒 LOCKED (Select a tile)
+            </span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <button id="btnToggleManualBuzz" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-amber-300 border border-slate-700">
+            🔓 Open Buzzer Manually
+          </button>
+          <button id="btnExportScoresCSV" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white">
+            📥 Export Scores
+          </button>
+        </div>
+      </div>
+
+      <!-- Main Layout: 5x5 Jeopardy Grid + Live Scoreboard -->
+      <div class="grid lg:grid-cols-4 gap-4 flex-1">
+        
+        <!-- 5x5 Jeopardy Board -->
+        <div class="lg:col-span-3 flex flex-col gap-2">
+          <!-- Category Headers -->
+          <div id="liveCategoryHeaders" class="grid grid-cols-5 gap-2"></div>
+          <!-- Point Tiles Grid -->
+          <div id="liveTilesGrid" class="grid grid-cols-5 gap-2 flex-1 min-h-[380px]"></div>
+        </div>
+
+        <!-- Connected Players & Scoreboard -->
+        <div class="glass rounded-2xl p-4 flex flex-col">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-2 mb-3">
+            <h3 class="font-extrabold text-base text-white">Scoreboard (<span id="livePlayerCount">0</span>)</h3>
+            <span class="text-[11px] text-slate-400">Click +/- to adjust</span>
+          </div>
+          <div id="liveScoreboardList" class="flex-1 space-y-2 overflow-y-auto max-h-[460px]">
+            <div class="text-center py-10 text-slate-500 text-xs">
+              Waiting for students to connect their buzzers...
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ACTIVE CLUE & BUZZER JUDGING MODAL (PROJECTOR) -->
+      <div id="clueModal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="w-full max-w-4xl rounded-3xl bg-gradient-to-b from-blue-950 to-slate-950 border-2 border-blue-500 shadow-2xl overflow-hidden flex flex-col">
+          
+          <!-- Modal Header -->
+          <div class="bg-blue-900/60 px-6 py-4 flex items-center justify-between border-b border-blue-700/50">
+            <div>
+              <span id="modalCategoryLabel" class="text-xs font-bold uppercase tracking-widest text-blue-300">CATEGORY</span>
+              <span class="mx-2 text-blue-500">•</span>
+              <span id="modalPointsLabel" class="text-lg font-black text-amber-400">$200</span>
+            </div>
+            <div class="flex items-center gap-3">
+              <div id="modalTimerBox" class="hidden px-3 py-1 rounded-full bg-rose-600 text-white font-black text-sm">
+                ⏱️ <span id="modalTimerSec">15</span>s
+              </div>
+              <button id="btnCloseClueModal" class="px-3 py-1.5 rounded-lg bg-slate-900/80 hover:bg-slate-800 text-xs font-bold text-slate-300">
+                Close / Skip Tile ✕
+              </button>
+            </div>
+          </div>
+
+          <!-- Clue Text -->
+          <div class="p-8 md:p-12 text-center flex-1 flex flex-col items-center justify-center min-h-[240px]">
+            <p id="modalClueText" class="text-2xl md:text-4xl font-black text-white leading-snug tracking-tight">
+              Clue text appears here...
+            </p>
+
+            <!-- Teacher Secret Answer Toggle -->
+            <div class="mt-6">
+              <button id="btnToggleAnswer" class="px-4 py-1.5 rounded-full bg-slate-900/90 border border-slate-700 text-xs font-bold text-amber-300 hover:border-amber-400">
+                👁️ Show Correct Answer
+              </button>
+              <div id="modalAnswerBox" class="hidden mt-3 px-5 py-2.5 rounded-xl bg-emerald-950/90 border border-emerald-500/40 text-emerald-300 font-bold text-lg">
+                Answer: <span id="modalAnswerText"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Buzzer Control & Winner Strip -->
+          <div class="bg-slate-900/95 p-5 border-t border-slate-800">
+            <!-- State 1: Buzzer Locked before reading -->
+            <div id="buzzControlPre" class="flex flex-wrap items-center justify-between gap-4">
+              <p class="text-sm text-slate-300">Read the clue aloud, then unlock the buzzers for students.</p>
+              <button id="btnUnlockBuzzers" class="px-6 py-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-base shadow-lg">
+                🚨 Unlock Buzzers Now!
+              </button>
+            </div>
+
+            <!-- State 2: Waiting for someone to buzz -->
+            <div id="buzzControlWaiting" class="hidden flex items-center justify-between gap-4">
+              <div class="flex items-center gap-3">
+                <span class="w-3.5 h-3.5 rounded-full bg-rose-500 animate-ping"></span>
+                <span class="font-extrabold text-rose-400 text-lg">BUZZERS LIVE! Waiting for fastest player...</span>
+              </div>
+              <button id="btnLockBuzzers" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300">
+                Lock Buzzers
+              </button>
+            </div>
+
+            <!-- State 3: Someone Buzzed In! Judge Oral Answer -->
+            <div id="buzzControlJudge" class="hidden flex flex-wrap items-center justify-between gap-4">
+              <div class="flex items-center gap-3">
+                <span id="buzzedWinnerAvatar" class="text-4xl bg-amber-400/20 p-2 rounded-2xl border border-amber-400">🦊</span>
+                <div>
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-amber-400 block">First to Buzz In!</span>
+                  <span id="buzzedWinnerName" class="text-2xl font-black text-white">Player Name</span>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2.5">
+                <button id="btnJudgeCorrect" class="px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-lg">
+                  ✅ Correct (+$<span id="lblWinPts">200</span>)
+                </button>
+                <button id="btnJudgeWrong" class="px-5 py-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-sm shadow-lg">
+                  ❌ Wrong &amp; Reopen
+                </button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ================= SCREEN 4: STUDENT BUZZER CONTROLLER ================= -->
+    <section id="viewStudentBuzzer" class="hidden flex-1 flex-col max-w-md w-full mx-auto justify-between py-2">
+      
+      <!-- Student HUD -->
+      <div class="glass rounded-2xl p-4 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <span id="stuAvatar" class="text-3xl bg-slate-800 w-12 h-12 rounded-2xl flex items-center justify-center">🦊</span>
+          <div>
+            <div id="stuName" class="font-extrabold text-white text-base">Student</div>
+            <div class="text-xs text-slate-400">Room: <strong id="stuRoomCode" class="text-amber-400">------</strong></div>
+          </div>
+        </div>
+        <div class="text-right">
+          <span class="text-[11px] uppercase font-bold text-slate-400 block">Your Score</span>
+          <span id="stuScore" class="text-2xl font-black text-emerald-400">$0</span>
+        </div>
+      </div>
+
+      <!-- Giant Buzzer Area -->
+      <div class="my-auto flex flex-col items-center justify-center py-6">
+        <button id="giantBuzzerBtn" disabled
+          class="buzzer-btn w-64 h-64 sm:w-72 sm:h-72 rounded-full border-8 border-slate-700 bg-slate-800 flex flex-col items-center justify-center text-center p-6 shadow-2xl">
+          <span id="buzzerIcon" class="text-6xl mb-2">🔒</span>
+          <span id="buzzerMainText" class="text-2xl font-black uppercase tracking-wider text-slate-300">WAIT</span>
+          <span id="buzzerSubText" class="text-xs text-slate-400 mt-1">Buzzer is locked</span>
+        </button>
+      </div>
+
+      <!-- Status Footer -->
+      <div id="studentStatusFooter" class="glass rounded-2xl p-4 text-center text-sm text-slate-300">
+        Watch the projector screen and get ready to buzz!
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- MAIN SCRIPT WITH MODULAR FIREBASE -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getFirestore, doc, setDoc, getDoc, updateDoc, onSnapshot,
+      collection, serverTimestamp, runTransaction
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. TEACHER PASSWORD & FIREBASE CONFIGURATION
+    // =========================================================================
+    const TEACHER_PASSWORD = "UTR2026"; // <-- Change password anytime
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyB14Ks5keJrAgQs6nfzhi1iJ8SDa2T7r8w",
+      authDomain: "cashlivegame-5285b.firebaseapp.com",
+      projectId: "cashlivegame-5285b",
+      storageBucket: "cashlivegame-5285b.firebasestorage.app",
+      messagingSenderId: "540038530814",
+      appId: "1:540038530814:web:38696c55a36af4b3b5c7af"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    const badge = document.getElementById("connectionBadge");
+    badge.textContent = "🟢 Live Buzzer Sync Ready";
+    badge.className = "ml-2 text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold";
+
+    // =========================================================================
+    // 2. TEACHER AUTHENTICATION
+    // =========================================================================
+    const authModal = document.getElementById("teacherAuthModal");
+    const authCard = document.getElementById("teacherAuthCard");
+    const passInput = document.getElementById("teacherPassInput");
+    const authError = document.getElementById("teacherAuthError");
+
+    document.getElementById("btnOpenHostSetup").onclick = () => {
+      if (sessionStorage.getItem("jeopardy_teacher_unlocked") === "true") {
+        renderBoardEditor();
+        showView("viewHostSetup");
+        return;
+      }
+      authError.classList.add("hidden");
+      passInput.value = "";
+      authModal.classList.remove("hidden");
+      setTimeout(() => passInput.focus(), 50);
+    };
+
+    document.getElementById("btnCloseAuthModal").onclick = () => authModal.classList.add("hidden");
+
+    function validateTeacherPassword() {
+      if (passInput.value === TEACHER_PASSWORD) {
+        sessionStorage.setItem("jeopardy_teacher_unlocked", "true");
+        authModal.classList.add("hidden");
+        renderBoardEditor();
+        showView("viewHostSetup");
+      } else {
+        authError.classList.remove("hidden");
+        authCard.classList.remove("animate-shake");
+        void authCard.offsetWidth;
+        authCard.classList.add("animate-shake");
+        passInput.select();
+      }
+    }
+
+    document.getElementById("btnSubmitTeacherPass").onclick = validateTeacherPassword;
+    passInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") validateTeacherPassword();
+      if (e.key === "Escape") authModal.classList.add("hidden");
+    });
+
+    // =========================================================================
+    // 3. DEFAULT JEOPARDY BOARD (5 CATEGORIES x 5 CLUES - ENGLISH A2-B1)
+    // =========================================================================
+    const POINT_VALUES = [100, 200, 300, 400, 500];
+
+    const DEFAULT_BOARD = [
+      {
+        category: "Past Tenses",
+        clues: [
+          { points: 100, q: "Past simple of the irregular verb 'buy'.", a: "Bought" },
+          { points: 200, q: "Complete: 'While I ___ (walk) home, it started to rain.'", a: "was walking" },
+          { points: 300, q: "Past participle of 'choose'.", a: "Chosen" },
+          { points: 400, q: "Complete: 'She ___ already left when we arrived.'", a: "had" },
+          { points: 500, q: "Correct the mistake: 'Did you went to the concert last night?'", a: "Did you go..." }
+        ]
+      },
+      {
+        category: "Phrasal Verbs",
+        clues: [
+          { points: 100, q: "To stop trying or quit a habit.", a: "Give up" },
+          { points: 200, q: "To search for a word in a dictionary or online.", a: "Look up" },
+          { points: 300, q: "To postpone or delay a meeting until later.", a: "Put off" },
+          { points: 400, q: "To have a good relationship with someone.", a: "Get along (with)" },
+          { points: 500, q: "To unexpectedly encounter an old friend in the street.", a: "Run into / Bump into" }
+        ]
+      },
+      {
+        category: "Vocabulary & Opposites",
+        clues: [
+          { points: 100, q: "The opposite of 'generous'.", a: "Stingy / Mean" },
+          { points: 200, q: "A person who repairs water pipes and sinks.", a: "A plumber" },
+          { points: 300, q: "Adjective meaning 'someone you can trust and depend on'.", a: "Reliable / Trustworthy" },
+          { points: 400, q: "The luggage or bags you carry onto an airplane cabin.", a: "Carry-on / Hand luggage" },
+          { points: 500, q: "A synonym for 'exhausted' or 'extremely tired'.", a: "Worn out / Shattered / Fatigued" }
+        ]
+      },
+      {
+        category: "Conditionals & Modals",
+        clues: [
+          { points: 100, q: "Complete: 'If it rains tomorrow, we ___ stay home.'", a: "will" },
+          { points: 200, q: "Modal verb used to give strong advice (e.g., 'You ___ see a doctor').", a: "should / ought to" },
+          { points: 300, q: "Complete: 'If I ___ you, I would accept the job offer.'", a: "were" },
+          { points: 400, q: "Modal expressing prohibition: 'You ___ smoke inside the hospital.'", a: "mustn't / must not" },
+          { points: 500, q: "Complete 3rd Conditional: 'If she had studied, she ___ passed.'", a: "would have" }
+        ]
+      },
+      {
+        category: "World & Culture",
+        clues: [
+          { points: 100, q: "The capital city of Australia.", a: "Canberra" },
+          { points: 200, q: "The currency used in the United Kingdom.", a: "Pound Sterling (£)" },
+          { points: 300, q: "The English playwright who wrote 'Romeo and Juliet'.", a: "William Shakespeare" },
+          { points: 400, q: "The longest river in South America.", a: "The Amazon River" },
+          { points: 500, q: "The chemical symbol for Gold on the periodic table.", a: "Au" }
+        ]
+      }
+    ];
+
+    let boardData = JSON.parse(JSON.stringify(DEFAULT_BOARD));
+
+    // =========================================================================
+    // 4. SYNTHESIZED SOUND EFFECTS (WEB AUDIO API)
+    // =========================================================================
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playSound(type) {
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      const now = audioCtx.currentTime;
+
+      if (type === "buzz") {
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(440, now);
+        osc.frequency.setValueAtTime(587.33, now + 0.06);
+        gain.gain.setValueAtTime(0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+        osc.start(now);
+        osc.stop(now + 0.35);
+      } else if (type === "correct") {
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(523.25, now);
+        osc.frequency.setValueAtTime(659.25, now + 0.09);
+        osc.frequency.setValueAtTime(783.99, now + 0.18);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+        osc.start(now);
+        osc.stop(now + 0.35);
+      } else if (type === "wrong") {
+        osc.type = "square";
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.linearRampToValueAtTime(110, now + 0.3);
+        gain.gain.setValueAtTime(0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+        osc.start(now);
+        osc.stop(now + 0.32);
+      }
+    }
+
+    // =========================================================================
+    // 5. NAVIGATION & AVATAR PICKER
+    // =========================================================================
+    window.showView = function(id) {
+      ["viewHome", "viewHostSetup", "viewHostLive", "viewStudentBuzzer"].forEach(v => {
+        document.getElementById(v).classList.add("hidden");
+        document.getElementById(v).classList.remove("flex");
+      });
+      const el = document.getElementById(id);
+      el.classList.remove("hidden");
+      el.classList.add("flex");
+    };
+
+    const AVATARS = ["🦊", "🚀", "🐼", "⚡", "🦁", "👾", "🐸", "🦄", "🐙", "🦉", "🦖", "🔥"];
+    let selectedAvatar = AVATARS[0];
+    const avatarPicker = document.getElementById("avatarPicker");
+    AVATARS.forEach((av, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = av;
+      btn.className = `text-xl py-1.5 rounded-lg border ${idx === 0 ? "bg-amber-400/20 border-amber-400" : "bg-slate-900 border-slate-800"} hover:border-amber-400`;
+      btn.onclick = () => {
+        selectedAvatar = av;
+        Array.from(avatarPicker.children).forEach(c => c.className = "text-xl py-1.5 rounded-lg border bg-slate-900 border-slate-800 hover:border-amber-400");
+        btn.className = "text-xl py-1.5 rounded-lg border bg-amber-400/20 border-amber-400";
+      };
+      avatarPicker.appendChild(btn);
+    });
+
+    function escapeHTML(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    // =========================================================================
+    // 6. BOARD EDITOR & CSV IMPORT / EXPORT (TEACHER)
+    // =========================================================================
+    function renderBoardEditor() {
+      const container = document.getElementById("boardEditorContainer");
+      container.innerHTML = "";
+
+      boardData.forEach((col, cIdx) => {
+        const colDiv = document.createElement("div");
+        colDiv.className = "glass rounded-2xl p-3 flex flex-col gap-2.5 min-w-[210px] border-t-4 border-t-blue-500";
+        colDiv.innerHTML = `
+          <div>
+            <label class="text-[10px] font-bold uppercase text-blue-300">Category ${cIdx + 1}</label>
+            <input type="text" value="${escapeHTML(col.category)}" data-cat="${cIdx}"
+              class="cat-input w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm font-extrabold text-amber-300 focus:outline-none focus:border-amber-400" />
+          </div>
+          <div class="space-y-2">
+            ${col.clues.map((clue, rIdx) => `
+              <div class="p-2 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1.5">
+                <div class="text-xs font-black text-amber-400">$${clue.points}</div>
+                <textarea rows="2" data-c="${cIdx}" data-r="${rIdx}" data-field="q" placeholder="Clue / Question"
+                  class="clue-input w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-blue-400">${escapeHTML(clue.q)}</textarea>
+                <input type="text" data-c="${cIdx}" data-r="${rIdx}" data-field="a" value="${escapeHTML(clue.a)}" placeholder="Answer"
+                  class="clue-input w-full bg-slate-900 border border-emerald-900/60 rounded px-2 py-1 text-xs text-emerald-300 font-semibold focus:outline-none focus:border-emerald-400" />
+              </div>
+            `).join("")}
+          </div>
+        `;
+        container.appendChild(colDiv);
+      });
+
+      document.querySelectorAll(".cat-input").forEach(inp => {
+        inp.oninput = (e) => {
+          boardData[parseInt(e.target.dataset.cat, 10)].category = e.target.value;
+        };
+      });
+
+      document.querySelectorAll(".clue-input").forEach(inp => {
+        inp.oninput = (e) => {
+          const c = parseInt(e.target.dataset.c, 10);
+          const r = parseInt(e.target.dataset.r, 10);
+          const f = e.target.dataset.field;
+          boardData[c].clues[r][f] = e.target.value;
+        };
+      });
+    }
+
+    // Export Jeopardy Board to CSV
+    document.getElementById("btnExportCSV").onclick = () => {
+      const header = "category,points,clue,answer\n";
+      const rows = [];
+      boardData.forEach(col => {
+        col.clues.forEach(clue => {
+          const cols = [col.category, clue.points, clue.q, clue.a];
+          rows.push(cols.map(v => `"${String(v).replace(/"/g, '""')}"`).join(","));
+        });
+      });
+
+      const blob = new Blob(["\uFEFF" + header + rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "jeopardy_board.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    // Import Jeopardy Board from CSV
+    document.getElementById("csvFileInput").onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        const text = evt.target.result;
+        const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        const catMap = new Map();
+
+        lines.forEach((line, idx) => {
+          const delimiter = line.includes(";") && !line.includes(",") ? ";" : ",";
+          const cols = parseCSVLine(line, delimiter);
+          if (cols.length < 4) return;
+          const first = cols[0].toLowerCase();
+          if (idx === 0 && (first.includes("category") || first.includes("categoria"))) return;
+
+          const catName = cols[0] || "Category";
+          const pts = parseInt(cols[1], 10) || 100;
+          const qText = cols[2] || "";
+          const aText = cols[3] || "";
+
+          if (!catMap.has(catName)) catMap.set(catName, []);
+          catMap.get(catName).push({ points: pts, q: qText, a: aText });
+        });
+
+        const newBoard = [];
+        for (const [catName, clues] of catMap.entries()) {
+          if (newBoard.length >= 5) break;
+          // Ensure 5 clues per category
+          const padded = [];
+          for (let i = 0; i < 5; i++) {
+            padded.push(clues[i] || { points: POINT_VALUES[i], q: "Empty Clue", a: "Answer" });
+          }
+          newBoard.push({ category: catName, clues: padded });
+        }
+
+        if (newBoard.length > 0) {
+          while (newBoard.length < 5) {
+            const idx = newBoard.length;
+            newBoard.push(JSON.parse(JSON.stringify(DEFAULT_BOARD[idx])));
+          }
+          boardData = newBoard;
+          renderBoardEditor();
+          alert(`Imported ${catMap.size} categories successfully!`);
+        } else {
+          alert("Invalid CSV format. Expected 4 columns: category, points, clue, answer");
+        }
+        e.target.value = "";
+      };
+      reader.readAsText(file, "UTF-8");
+    };
+
+    function parseCSVLine(line, delimiter) {
+      const result = [];
+      let current = "";
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const char = line[i];
+        if (char === '"') {
+          if (inQuotes && line[i + 1] === '"') { current += '"'; i++; }
+          else inQuotes = !inQuotes;
+        } else if (char === delimiter && !inQuotes) {
+          result.push(current.trim());
+          current = "";
+        } else {
+          current += char;
+        }
+      }
+      result.push(current.trim());
+      return result;
+    }
+
+    document.getElementById("btnResetDefaultBoard").onclick = () => {
+      boardData = JSON.parse(JSON.stringify(DEFAULT_BOARD));
+      renderBoardEditor();
+    };
+
+    // =========================================================================
+    // 7. LIVE TEACHER HOST & BOARD LOGIC (FIRESTORE)
+    // =========================================================================
+    let hostState = {
+      roomCode: null,
+      penaltyMode: "full",
+      answerSeconds: 15,
+      usedTiles: {}, // key: "c_r" -> true
+      activeTile: null, // { c, r, points, q, a, category }
+      buzzerOpen: false,
+      buzzedPlayer: null,
+      players: [],
+      answerTimerInterval: null,
+      lastPlayedBuzzId: null
+    };
+
+    function generateRoomCode() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let code = "";
+      for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      return code;
+    }
+
+    document.getElementById("btnLaunchBoard").onclick = async () => {
+      const btn = document.getElementById("btnLaunchBoard");
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Creating room...";
+
+      try {
+        const code = generateRoomCode();
+        hostState.roomCode = code;
+        hostState.penaltyMode = document.getElementById("hostPenaltyMode").value;
+        hostState.answerSeconds = parseInt(document.getElementById("hostAnswerSeconds").value, 10);
+        hostState.usedTiles = {};
+
+        const roomRef = doc(db, "jeopardy_rooms", code);
+        await setDoc(roomRef, {
+          buzzerOpen: false,
+          buzzedPlayer: null,
+          roundId: 1,
+          createdAt: serverTimestamp()
+        });
+
+        document.getElementById("liveRoomCodeDisplay").textContent = code;
+        renderLiveBoard();
+        showView("viewHostLive");
+        listenHostRealtime(code);
+      } catch (err) {
+        console.error(err);
+        alert("Error creating room: " + err.message + "\n\nMake sure Firestore Rules allow read/write on jeopardy_rooms.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
+    };
+
+    document.getElementById("btnCopyCode").onclick = () => {
+      navigator.clipboard.writeText(hostState.roomCode);
+      const btn = document.getElementById("btnCopyCode");
+      btn.textContent = "Copied!";
+      setTimeout(() => btn.textContent = "Copy", 1500);
+    };
+
+    function renderLiveBoard() {
+      const headersEl = document.getElementById("liveCategoryHeaders");
+      const gridEl = document.getElementById("liveTilesGrid");
+
+      headersEl.innerHTML = boardData.map(col => `
+        <div class="bg-blue-950 border-2 border-blue-600 rounded-xl p-3 text-center flex items-center justify-center min-h-[68px] shadow-md">
+          <span class="font-black text-xs sm:text-sm md:text-base uppercase tracking-wide text-white leading-tight">${escapeHTML(col.category)}</span>
+        </div>
+      `).join("");
+
+      gridEl.innerHTML = "";
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 5; c++) {
+          const clue = boardData[c].clues[r];
+          const key = `${c}_${r}`;
+          const isUsed = !!hostState.usedTiles[key];
+
+          const btn = document.createElement("button");
+          btn.disabled = isUsed;
+          btn.className = "jeopardy-tile rounded-xl flex items-center justify-center font-black text-2xl sm:text-3xl md:text-4xl text-amber-400";
+          btn.textContent = isUsed ? "" : `$${clue.points}`;
+          btn.onclick = () => openClueTile(c, r);
+          gridEl.appendChild(btn);
+        }
+      }
+    }
+
+    function listenHostRealtime(code) {
+      const roomRef = doc(db, "jeopardy_rooms", code);
+      onSnapshot(roomRef, (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data();
+        hostState.buzzerOpen = !!data.buzzerOpen;
+        hostState.buzzedPlayer = data.buzzedPlayer || null;
+
+        updateHostBuzzerUI();
+      });
+
+      const playersCol = collection(db, "jeopardy_rooms", code, "players");
+      onSnapshot(playersCol, (snapshot) => {
+        const list = [];
+        snapshot.forEach(d => list.push({ id: d.id, ...d.data() }));
+        list.sort((a, b) => (b.score || 0) - (a.score || 0));
+        hostState.players = list;
+
+        document.getElementById("livePlayerCount").textContent = list.length;
+        renderScoreboard(list);
+      });
+    }
+
+    function renderScoreboard(players) {
+      const listEl = document.getElementById("liveScoreboardList");
+      if (players.length === 0) {
+        listEl.innerHTML = `<div class="text-center py-10 text-slate-500 text-xs">Share room code <strong class="text-amber-400">${hostState.roomCode}</strong> with students.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = players.map((p, idx) => {
+        const score = p.score || 0;
+        const scoreColor = score < 0 ? "text-rose-400" : "text-emerald-400";
+        return `
+          <div class="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="text-xs font-black text-slate-500 w-4">${idx + 1}.</span>
+              <span class="text-xl">${p.avatar || "🎮"}</span>
+              <span class="font-bold text-sm text-white truncate">${escapeHTML(p.name)}</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button onclick="adjustPlayerScore('${p.id}', -100)" class="w-6 h-6 rounded bg-slate-800 hover:bg-rose-600 text-xs font-bold text-slate-300">-</button>
+              <span class="font-black text-sm ${scoreColor} min-w-[54px] text-right">${score < 0 ? "-$" + Math.abs(score) : "$" + score}</span>
+              <button onclick="adjustPlayerScore('${p.id}', 100)" class="w-6 h-6 rounded bg-slate-800 hover:bg-emerald-600 text-xs font-bold text-slate-300">+</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    window.adjustPlayerScore = async function(playerId, delta) {
+      const target = hostState.players.find(p => p.id === playerId);
+      if (!target) return;
+      const pRef = doc(db, "jeopardy_rooms", hostState.roomCode, "players", playerId);
+      await updateDoc(pRef, { score: (target.score || 0) + delta });
+    };
+
+    async function openClueTile(c, r) {
+      const cat = boardData[c].category;
+      const clue = boardData[c].clues[r];
+      hostState.activeTile = { c, r, category: cat, ...clue };
+
+      document.getElementById("modalCategoryLabel").textContent = cat;
+      document.getElementById("modalPointsLabel").textContent = `$${clue.points}`;
+      document.getElementById("modalClueText").textContent = clue.q;
+      document.getElementById("modalAnswerText").textContent = clue.a;
+      document.getElementById("modalAnswerBox").classList.add("hidden");
+      document.getElementById("lblWinPts").textContent = clue.points;
+
+      // Reset buzzer to locked state before teacher finishes reading clue
+      await setBuzzerState(false, null);
+      document.getElementById("clueModal").classList.remove("hidden");
+    }
+
+    document.getElementById("btnToggleAnswer").onclick = () => {
+      document.getElementById("modalAnswerBox").classList.toggle("hidden");
+    };
+
+    async function setBuzzerState(isOpen, buzzedObj) {
+      clearAnswerTimer();
+      const roomRef = doc(db, "jeopardy_rooms", hostState.roomCode);
+      await updateDoc(roomRef, {
+        buzzerOpen: isOpen,
+        buzzedPlayer: buzzedObj,
+        roundId: Date.now()
+      });
+    }
+
+    document.getElementById("btnUnlockBuzzers").onclick = () => setBuzzerState(true, null);
+    document.getElementById("btnLockBuzzers").onclick = () => setBuzzerState(false, null);
+
+    document.getElementById("btnToggleManualBuzz").onclick = () => {
+      setBuzzerState(!hostState.buzzerOpen, null);
+    };
+
+    function updateHostBuzzerUI() {
+      const topBadge = document.getElementById("hostBuzzerStatusBadge");
+      const preBox = document.getElementById("buzzControlPre");
+      const waitBox = document.getElementById("buzzControlWaiting");
+      const judgeBox = document.getElementById("buzzControlJudge");
+
+      preBox.classList.add("hidden");
+      waitBox.classList.add("hidden");
+      judgeBox.classList.add("hidden");
+
+      if (hostState.buzzedPlayer) {
+        const bp = hostState.buzzedPlayer;
+        topBadge.textContent = `🚨 BUZZED: ${bp.name}`;
+        topBadge.className = "inline-block px-3 py-1 rounded-full bg-amber-400/20 text-amber-300 text-xs font-extrabold";
+
+        document.getElementById("buzzedWinnerAvatar").textContent = bp.avatar || "🚨";
+        document.getElementById("buzzedWinnerName").textContent = bp.name;
+        judgeBox.classList.remove("hidden");
+
+        if (bp.buzzId !== hostState.lastPlayedBuzzId) {
+          hostState.lastPlayedBuzzId = bp.buzzId;
+          playSound("buzz");
+          startAnswerCountdown();
+        }
+      } else if (hostState.buzzerOpen) {
+        topBadge.textContent = "🟢 BUZZERS OPEN";
+        topBadge.className = "inline-block px-3 py-1 rounded-full bg-rose-600 text-white text-xs font-extrabold animate-pulse";
+        waitBox.classList.remove("hidden");
+      } else {
+        topBadge.textContent = "🔒 BUZZERS LOCKED";
+        topBadge.className = "inline-block px-3 py-1 rounded-full bg-slate-800 text-slate-300 text-xs font-extrabold";
+        preBox.classList.remove("hidden");
+      }
+    }
+
+    function startAnswerCountdown() {
+      clearAnswerTimer();
+      const box = document.getElementById("modalTimerBox");
+      const secEl = document.getElementById("modalTimerSec");
+      let left = hostState.answerSeconds;
+      secEl.textContent = left;
+      box.classList.remove("hidden");
+
+      hostState.answerTimerInterval = setInterval(() => {
+        left--;
+        secEl.textContent = left;
+        if (left <= 0) {
+          clearAnswerTimer();
+          playSound("wrong");
+        }
+      }, 1000);
+    }
+
+    function clearAnswerTimer() {
+      if (hostState.answerTimerInterval) clearInterval(hostState.answerTimerInterval);
+      document.getElementById("modalTimerBox").classList.add("hidden");
+    }
+
+    // Teacher Judges Answer: CORRECT
+    document.getElementById("btnJudgeCorrect").onclick = async () => {
+      if (!hostState.buzzedPlayer) return;
+      playSound("correct");
+      clearAnswerTimer();
+
+      const pts = hostState.activeTile ? hostState.activeTile.points : 100;
+      await adjustPlayerScore(hostState.buzzedPlayer.id, pts);
+
+      if (hostState.activeTile) {
+        hostState.usedTiles[`${hostState.activeTile.c}_${hostState.activeTile.r}`] = true;
+        renderLiveBoard();
+      }
+
+      document.getElementById("clueModal").classList.add("hidden");
+      await setBuzzerState(false, null);
+    };
+
+    // Teacher Judges Answer: WRONG & REOPEN BUZZERS
+    document.getElementById("btnJudgeWrong").onclick = async () => {
+      if (!hostState.buzzedPlayer) return;
+      playSound("wrong");
+      clearAnswerTimer();
+
+      const pts = hostState.activeTile ? hostState.activeTile.points : 100;
+      let penalty = 0;
+      if (hostState.penaltyMode === "full") penalty = -pts;
+      else if (hostState.penaltyMode === "half") penalty = -Math.round(pts / 2);
+
+      if (penalty !== 0) {
+        await adjustPlayerScore(hostState.buzzedPlayer.id, penalty);
+      }
+
+      // Reopen buzzers so another student can steal
+      await setBuzzerState(true, null);
+    };
+
+    document.getElementById("btnCloseClueModal").onclick = async () => {
+      clearAnswerTimer();
+      if (hostState.activeTile) {
+        hostState.usedTiles[`${hostState.activeTile.c}_${hostState.activeTile.r}`] = true;
+        renderLiveBoard();
+      }
+      document.getElementById("clueModal").classList.add("hidden");
+      await setBuzzerState(false, null);
+    };
+
+    document.getElementById("btnExportScoresCSV").onclick = () => {
+      const header = "Rank,Player_Team,Final_Score\n";
+      const rows = hostState.players.map((p, i) => `${i + 1},"${p.name}",${p.score || 0}`).join("\n");
+      const blob = new Blob(["\uFEFF" + header + rows], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `jeopardy_scores_${hostState.roomCode}.csv`;
+      a.click();
+    };
+
+    // =========================================================================
+    // 8. STUDENT MILLISECOND BUZZER LOGIC (ATOMIC TRANSACTION)
+    // =========================================================================
+    let student = {
+      roomCode: "",
+      id: "",
+      name: "",
+      avatar: "🦊",
+      buzzerOpen: false,
+      buzzedPlayer: null
+    };
+
+    document.getElementById("btnJoinGame").onclick = async () => {
+      const code = document.getElementById("joinRoomCode").value.trim().toUpperCase();
+      const name = document.getElementById("joinPlayerName").value.trim();
+
+      if (!code || !name) return alert("Please enter both the room code and your name.");
+
+      try {
+        const roomRef = doc(db, "jeopardy_rooms", code);
+        const snap = await getDoc(roomRef);
+        if (!snap.exists()) return alert("Room not found. Double-check the room code.");
+
+        const playerId = "stu_" + Date.now() + "_" + Math.floor(Math.random() * 1000);
+        student = { ...student, roomCode: code, id: playerId, name, avatar: selectedAvatar };
+
+        const playerRef = doc(db, "jeopardy_rooms", code, "players", playerId);
+        await setDoc(playerRef, {
+          name: student.name,
+          avatar: student.avatar,
+          score: 0
+        });
+
+        document.getElementById("stuAvatar").textContent = student.avatar;
+        document.getElementById("stuName").textContent = student.name;
+        document.getElementById("stuRoomCode").textContent = code;
+
+        showView("viewStudentBuzzer");
+        listenStudentBuzzer(code, playerId);
+      } catch (err) {
+        console.error(err);
+        alert("Could not connect buzzer: " + err.message);
+      }
+    };
+
+    function listenStudentBuzzer(code, playerId) {
+      const roomRef = doc(db, "jeopardy_rooms", code);
+      onSnapshot(roomRef, (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data();
+        student.buzzerOpen = !!data.buzzerOpen;
+        student.buzzedPlayer = data.buzzedPlayer || null;
+        renderStudentBuzzerButton();
+      });
+
+      const myRef = doc(db, "jeopardy_rooms", code, "players", playerId);
+      onSnapshot(myRef, (snap) => {
+        if (!snap.exists()) return;
+        const score = snap.data().score || 0;
+        const scoreEl = document.getElementById("stuScore");
+        scoreEl.textContent = score < 0 ? `-$${Math.abs(score)}` : `$${score}`;
+        scoreEl.className = `text-2xl font-black ${score < 0 ? "text-rose-400" : "text-emerald-400"}`;
+      });
+    }
+
+    function renderStudentBuzzerButton() {
+      const btn = document.getElementById("giantBuzzerBtn");
+      const icon = document.getElementById("buzzerIcon");
+      const mainTxt = document.getElementById("buzzerMainText");
+      const subTxt = document.getElementById("buzzerSubText");
+      const footer = document.getElementById("studentStatusFooter");
+
+      btn.classList.remove("buzzer-live-glow");
+
+      if (student.buzzedPlayer) {
+        btn.disabled = true;
+        if (student.buzzedPlayer.id === student.id) {
+          btn.className = "buzzer-btn w-64 h-64 sm:w-72 sm:h-72 rounded-full border-8 border-emerald-300 bg-emerald-600 flex flex-col items-center justify-center text-center p-6 shadow-2xl";
+          icon.textContent = "🎤";
+          mainTxt.textContent = "YOUR TURN!";
+          mainTxt.className = "text-2xl font-black uppercase tracking-wider text-white";
+          subTxt.textContent = "Answer out loud now!";
+          subTxt.className = "text-xs text-emerald-100 mt-1 font-bold";
+          footer.textContent = "You buzzed in first! Give your answer to the teacher.";
+        } else {
+          btn.className = "buzzer-btn w-64 h-64 sm:w-72 sm:h-72 rounded-full border-8 border-amber-500/40 bg-slate-900 flex flex-col items-center justify-center text-center p-6 shadow-xl";
+          icon.textContent = student.buzzedPlayer.avatar || "⏱️";
+          mainTxt.textContent = "LOCKED";
+          mainTxt.className = "text-2xl font-black uppercase tracking-wider text-amber-400";
+          subTxt.textContent = `${student.buzzedPlayer.name} buzzed first!`;
+          subTxt.className = "text-xs text-slate-300 mt-1 font-semibold";
+          footer.textContent = `Waiting while ${student.buzzedPlayer.name} answers...`;
+        }
+      } else if (student.buzzerOpen) {
+        btn.disabled = false;
+        btn.className = "buzzer-btn buzzer-live-glow w-64 h-64 sm:w-72 sm:h-72 rounded-full border-8 border-rose-300 bg-gradient-to-b from-rose-500 to-rose-700 hover:from-rose-400 hover:to-rose-600 flex flex-col items-center justify-center text-center p-6 shadow-2xl cursor-pointer";
+        icon.textContent = "🚨";
+        mainTxt.textContent = "BUZZ IN!";
+        mainTxt.className = "text-3xl font-black uppercase tracking-wider text-white";
+        subTxt.textContent = "Tap as fast as you can!";
+        subTxt.className = "text-xs text-rose-100 mt-1 font-bold";
+        footer.textContent = "Buzzers are OPEN! Tap the button if you know the answer.";
+      } else {
+        btn.disabled = true;
+        btn.className = "buzzer-btn w-64 h-64 sm:w-72 sm:h-72 rounded-full border-8 border-slate-700 bg-slate-800 flex flex-col items-center justify-center text-center p-6 shadow-xl";
+        icon.textContent = "🔒";
+        mainTxt.textContent = "WAIT";
+        mainTxt.className = "text-2xl font-black uppercase tracking-wider text-slate-400";
+        subTxt.textContent = "Buzzer is locked";
+        subTxt.className = "text-xs text-slate-500 mt-1";
+        footer.textContent = "Listen to the clue and wait for the buzzer to turn red.";
+      }
+    }
+
+    // Atomic Transaction: First tap claims the buzz at exact millisecond
+    document.getElementById("giantBuzzerBtn").onclick = async () => {
+      if (!student.buzzerOpen || student.buzzedPlayer) return;
+
+      const btn = document.getElementById("giantBuzzerBtn");
+      btn.disabled = true;
+
+      const roomRef = doc(db, "jeopardy_rooms", student.roomCode);
+      try {
+        const wonBuzz = await runTransaction(db, async (transaction) => {
+          const sfDoc = await transaction.get(roomRef);
+          if (!sfDoc.exists()) return false;
+          const data = sfDoc.data();
+
+          // Only accept if buzzer is still open and nobody claimed it yet
+          if (data.buzzerOpen && !data.buzzedPlayer) {
+            transaction.update(roomRef, {
+              buzzerOpen: false,
+              buzzedPlayer: {
+                id: student.id,
+                name: student.name,
+                avatar: student.avatar,
+                buzzId: Date.now() + "_" + student.id
+              }
+            });
+            return true;
+          }
+          return false;
+        });
+
+        if (wonBuzz) {
+          playSound("buzz");
+          if (navigator.vibrate) navigator.vibrate(150);
+        }
+      } catch (err) {
+        console.error("Buzz transaction failed:", err);
+      }
+    };
+  </script>
+</body>
+</html>
